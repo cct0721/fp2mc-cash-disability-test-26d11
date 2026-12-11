@@ -300,7 +300,7 @@ var STEPS=[
 {id:'dis_care_y',l:'這筆照護費預計要付幾年？',u:'年',s:1,min:1,max:60,blank:true,def:'',h:'例如：假設 75 歲開始照護 3 年，就填 3（算 75、76、77 歲）。如果每月照護費是 0，這格留空。'},
 {id:'care_year_inputs',type:'chip',def:0}]},
  {t:'退休與目標',ic:'🎯',lead:'用今天的物價想就好，系統會自動換算通膨。',f:[
-  {id:'rmon',l:'退休後每月想花',u:'元',s:5000,min:0,max:1000000,def:65000,h:'以今天的購買力計算。'},
+  {id:'rmon',l:'退休後每月生活費',u:'元',s:5000,min:0,max:1000000,blank:true,def:'',ph:'例如 65000',h:'用今天的價格。留白不試算；確定不需支出才填 0。'},
   {id:'h_pen',type:'hdr',l:'🏦 退休金來源（各自選月領或一次領）'},
   {id:'bli_t',type:'chip',on:'月領年金',off:'一次領',l:'勞保老年給付：領取方式',def:1,h:'勞保局網站可試算：年金＝平均月投保薪資×年資×1.55%（或0.775%＋3,000元，擇優）；一次金＝平均月投保薪資×給付月數。'},
   {id:'bli_v',l:'勞保老年給付金額',u:function(){return num('bli_t')==1?'元／月':'萬（一次）'},s:function(){return num('bli_t')==1?1000:10},min:0,max:function(){return num('bli_t')==1?200000:2000},def:12000,h:'沒有勞保就填 0。月領填每月金額，一次領填總額。月領金額固定，不隨通膨增加。'},
@@ -357,7 +357,7 @@ function careSimpleHead(){
  return h+'<button type="button" class="care-link" data-care-tier="4" onclick="chooseCareTier(4)">跳過照護試算</button><div class="care-pair">'+careSimpleField('care_onset','開始照護年齡')+careSimpleField('dis_care_y','照護幾年')+'</div>'+
  '<div class="care-field"><label for="in_dis_care_m">每月新增照護費</label>'+careSimpleField('dis_care_m','',true)+'<div id="care-fee-status" role="status" class="care-small">'+careFeeStatus()+'</div><p class="care-small">用今天的價格；已列在退休生活費的膳宿不重算。</p><button type="button" id="clear-care-fee" class="care-link" onclick="clearCareFee()" '+(has('dis_care_m')?'':'hidden')+'>清空自訂月費</button></div>'+
  '<details id="care-examples" class="care-detail" '+(D.care_open_budget?'open':'')+' ontoggle="careOpen(this,\'budget\')"><summary>參考月費</summary>'+careBudgetOptions(tier)+'</details>'+
- '<div id="care-year-inputs"><div class="care-field" id="care-reserve"></div></div><div class="care-small">費用填一次，逐年明細自動產生。未填的生活費和給付不納入初估。</div>'+
+ '<div id="care-year-inputs"><div class="care-field" id="care-reserve"></div></div><div class="care-small">費用填一次，逐年明細自動產生。未填的額外生活費和給付不納入初估。</div>'+
  '<details id="care-living" class="care-detail" '+(D.care_open_living?'open':'')+' ontoggle="careOpen(this,\'living\')"><summary>加上未涵蓋的生活費 <small>選填</small></summary><p class="care-small">只填原計畫沒付的部分。機構報價已含的膳宿不要重填；確認沒有填 0。</p><div class="care-pair">'+careSimpleField('severe_base_m','每月還差多少')+careSimpleField('severe_base_y','要補幾年')+'</div>'+careBoardField(tier)+'</details>'+
  '<details id="care-benefits" class="care-detail" '+(D.care_open_benefits?'open':'')+' ontoggle="careOpen(this,\'benefits\')"><summary>扣除已確認的給付 <small>選填</small></summary><div id="care-benefit-choices"></div></details></div>';
 }
@@ -373,9 +373,11 @@ function careBudgetOptions(selected){
  return h+(selected?'<button type="button" data-care-tier="0" class="care-link" onclick="chooseCareTier(0)">取消參考月費</button>':'')+'</div>'+(selected?'<p class="care-small">'+CARE_TIERS[selected].desc+'</p>':'');
 }
 function careBoardField(tier){if(tier!==3)return '';var checked=num('care_board')===1;return '<button type="button" id="care-board" class="chip'+(checked?' on':'')+'" aria-pressed="'+checked+'" onclick="chooseCareBoard()">'+(checked?'已確認膳宿不重複':'確認膳宿未重複計入')+'</button>';}
+function editRetirementBudget(){step=STEPS.findIndex(function(x){return x.f.some(function(f){return f.id==='rmon';});});show('fill');var box=document.getElementById('in_rmon');if(box){box.focus({preventScroll:true});box.scrollIntoView({block:'center'});}}
 function careReserve(s,p){
- var ok=careValidAge(s),b=ok&&(p.forecast!==null)?fmt(p.forecast)+' 萬元':'未有推估';
- return '<label for="care-alloc">預留多少錢照護？</label><div class="care-input"><input id="care-alloc" type="number" min="0" step="any" autocomplete="off" inputmode="decimal" value="'+(ok&&p.alloc!=null?p.alloc:'')+'" '+(ok?'':'disabled ')+'oninput="careRecord(this,\'alloc\','+(ok?s.start:0)+')"><span class="care-unit">萬</span></div><div class="care-small" id="care-asset-reference">'+(ok?s.start+' 歲年初可動用資產參考：'+b+'。不會自動帶入。':'先填開始照護年齡。')+'</div><div class="care-small" id="care-alloc-status">'+(ok?p.assetReason:'')+'</div>';
+ var ok=careValidAge(s),ready=ok&&has('rmon'),b=ready&&p.forecast!==null?fmt(p.forecast)+' 萬元':'未有推估';
+ return '<label for="care-alloc">預留多少錢照護？</label><div class="care-input"><input id="care-alloc" type="number" min="0" step="any" autocomplete="off" inputmode="decimal" value="'+(ok&&p.alloc!=null?p.alloc:'')+'" '+(ready?'':'disabled ')+'oninput="careRecord(this,\'alloc\','+(ok?s.start:0)+')"><span class="care-unit">萬</span></div><div class="care-small" id="care-asset-reference">'+(ready?s.start+' 歲年初可動用資產參考：'+b+'。不會自動帶入。':ok?'':'先填開始照護年齡。')+'</div>'+
+ (ok?'<div id="care-budget-reference" class="care-small">'+(has('rmon')?'原計畫退休生活費：'+fmt(num('rmon'),2)+' 元／月（今天價格）。':'請先填原計畫的退休生活費。')+' <button type="button" class="care-link" onclick="editRetirementBudget()">'+(has('rmon')?'查看或修改':'去填寫')+'</button></div>':'')+'<div class="care-small" id="care-alloc-status">'+(ready?p.assetReason:'')+'</div>';
 }
 var CARE_BEN_NAMES={p:'保險現金',g:'政府現金',u:'服務補助'};
 function careValidAge(s){return has('care_onset')&&Number.isInteger(s.start)&&s.start>=s.age&&s.start<=num('life');}
@@ -417,9 +419,9 @@ function careShowAge(value){
 function careRefresh(){
  var status=document.getElementById('care-fee-status');if(status){status.textContent=careFeeStatus();document.getElementById('clear-care-fee').hidden=!has('dis_care_m');}
  var box=document.getElementById('care-reserve');if(!box||careSkipped())return;
- var s=careSpan(),p=calc().care,key=JSON.stringify([careValidAge(s),s.start]);
+ var s=careSpan(),p=calc().care,key=JSON.stringify([careValidAge(s),s.start,has('rmon'),num('rmon')]);
  if(box.dataset.signature!==key){box.dataset.signature=key;box.innerHTML=careReserve(s,p);}
- else if(careValidAge(s)){document.getElementById('care-asset-reference').textContent=s.start+' 歲年初可動用資產參考：'+(p.forecast===null?'未有推估':fmt(p.forecast)+' 萬元')+'。不會自動帶入。';document.getElementById('care-alloc-status').textContent=p.assetReason;}
+ else if(careValidAge(s)&&has('rmon')){document.getElementById('care-asset-reference').textContent=s.start+' 歲年初可動用資產參考：'+(p.forecast===null?'未有推估':fmt(p.forecast)+' 萬元')+'。不會自動帶入。';document.getElementById('care-alloc-status').textContent=p.assetReason;}
  var e=document.getElementById('care-benefit-choices'),ks=JSON.stringify([careValidAge(s),s.start,careScope(s)]);
  if(e.dataset.signature!==ks){e.dataset.signature=ks;e.innerHTML=careBenefitChoices(s);}
  else{var msg=document.getElementById('care-variable-saved');if(msg)msg.textContent=careYearStatus(s);}
@@ -431,12 +433,12 @@ function field(x){
  var h='<div class="f">';
  if(x.type==='text'){h+='<label>'+x.l+'</label><div class="st"><div class="box"><input type="text" autocomplete="off" style="text-align:left;padding:0 14px;font-size:20px" value="'+esc(D[x.id])+'" oninput="setv(\''+x.id+'\',this.value,true)"></div></div>';return h+'</div>'}
  if(x.type==='chip'){h+='<label>'+x.l+'</label>'+(x.h?'<div class="h">'+x.h+'</div>':'')+'<div class="chips"><button class="chip'+(D[x.id]==1?' on':'')+'" onclick="setv(\''+x.id+'\',1)">'+(x.on||'有')+'</button><button class="chip'+(D[x.id]==0?' on':'')+'" onclick="setv(\''+x.id+'\',0)">'+(x.off||'沒有')+'</button></div>';return h+'</div>'}
- h+='<label>'+x.l+'</label>'+(x.h?'<div class="h">'+x.h+'</div>':'')+'<div class="st"><button onclick="bump(\''+x.id+'\',-1)">−</button><div class="box"><input id="in_'+x.id+'" type="number" autocomplete="off" inputmode="decimal" '+(x.id==='dis_care_m'?'aria-describedby="care-fee-status" ':'')+'placeholder="'+(x.ph||'')+'" value="'+(D[x.id]===''||D[x.id]==null?'':D[x.id])+'" oninput="setv(\''+x.id+'\',this.value,true)"><span class="u">'+gv(x,'u')+'</span></div><button onclick="bump(\''+x.id+'\',1)">＋</button></div>'+(x.id==='dis_care_m'?'<div id="care-fee-status" role="status" style="margin-top:8px;color:#0f766e;font-size:14px;font-weight:800">'+careFeeStatus()+'</div><button type="button" id="clear-care-fee" onclick="clearCareFee()" style="font-size:14px;padding:8px 10px;margin-top:4px;color:#0f766e;background:#e9f5f3;border:0;border-radius:7px" '+(has('dis_care_m')?'':'hidden')+'>清空這格</button>':'')+'</div>';
+ h+='<label'+(x.id==='rmon'?' for="in_rmon"':'')+'>'+x.l+'</label>'+(x.h?'<div class="h">'+x.h+'</div>':'')+'<div class="st"><button onclick="bump(\''+x.id+'\',-1)">−</button><div class="box"><input id="in_'+x.id+'" type="number" autocomplete="off" inputmode="decimal" '+(x.id==='dis_care_m'?'aria-describedby="care-fee-status" ':'')+'placeholder="'+(x.ph||'')+'" value="'+(D[x.id]===''||D[x.id]==null?'':D[x.id])+'" oninput="setv(\''+x.id+'\',this.value,true)"><span class="u">'+gv(x,'u')+'</span></div><button onclick="bump(\''+x.id+'\',1)">＋</button></div>'+(x.id==='dis_care_m'?'<div id="care-fee-status" role="status" style="margin-top:8px;color:#0f766e;font-size:14px;font-weight:800">'+careFeeStatus()+'</div><button type="button" id="clear-care-fee" onclick="clearCareFee()" style="font-size:14px;padding:8px 10px;margin-top:4px;color:#0f766e;background:#e9f5f3;border:0;border-radius:7px" '+(has('dis_care_m')?'':'hidden')+'>清空這格</button>':'')+'</div>';
  return h}
 function gv(x,k){return typeof x[k]==='function'?x[k]():x[k]}
 function byId(id){for(var i=0;i<ALL.length;i++)if(ALL[i].id===id)return ALL[i]}
 function bump(id,dir){var x=byId(id);var v=num(id)+dir*gv(x,'s');if(x.blank&&!has(id)&&dir<0)v=0;v=clamp(Math.round(v*100)/100,x.min,gv(x,'max'));if(/^(care_onset|severe_base_[my]|dis_care_[my])$/.test(id)){setv(id,v,true);var a=document.getElementById('in_'+id);if(a)a.value=v;return;}D[id]=v;var e=document.getElementById('in_'+id);if(e)e.value=v;touched();}
-function setv(id,v,quiet){var x=byId(id);if(['severe_base_m','severe_base_y','dis_care_m','dis_care_y','care_onset'].indexOf(id)>=0&&String(D[id])!==String(v)){D.care_board=0;var cb=document.querySelector('#care-board');if(cb){cb.classList.remove('on');cb.setAttribute('aria-pressed','false');cb.textContent='確認膳宿未重複計入';}}if(/^(care_onset|severe_base_[my]|dis_care_[my])$/.test(id)&&String(D[id])!==String(v)){clearRenderedReport();D.care_known_none={};}if(id==='lab_t'){var oldMode=num('lab_t');if(oldMode===1)D.lab_month_v=num('lab_v');else D.lab_lump_v=num('lab_v');D[id]=v;D.lab_v=num('lab_t')===1?(D.lab_month_v!==undefined?D.lab_month_v:10000):(D.lab_lump_v!==undefined?D.lab_lump_v:0)}else if(x.type==='text'){D[id]=v}else if(x.type==='chip'){D[id]=v}else{D[id]=v===''?(x.blank?'':0):clamp(parseFloat(v)||0,x.min,gv(x,'max'));if(id==='lab_v'){if(num('lab_t')===1)D.lab_month_v=num('lab_v');else D.lab_lump_v=num('lab_v')}}touched();if(!quiet)drawFill()}
+function setv(id,v,quiet){var x=byId(id);if(['severe_base_m','severe_base_y','dis_care_m','dis_care_y','care_onset'].indexOf(id)>=0&&String(D[id])!==String(v)){D.care_board=0;var cb=document.querySelector('#care-board');if(cb){cb.classList.remove('on');cb.setAttribute('aria-pressed','false');cb.textContent='確認膳宿未重複計入';}}if(/^(care_onset|severe_base_[my]|dis_care_[my])$/.test(id)&&String(D[id])!==String(v)){clearRenderedReport();D.care_known_none={};}if(id==='rmon'&&String(D[id])!==String(v))clearRenderedReport();if(id==='lab_t'){var oldMode=num('lab_t');if(oldMode===1)D.lab_month_v=num('lab_v');else D.lab_lump_v=num('lab_v');D[id]=v;D.lab_v=num('lab_t')===1?(D.lab_month_v!==undefined?D.lab_month_v:10000):(D.lab_lump_v!==undefined?D.lab_lump_v:0)}else if(x.type==='text'){D[id]=v}else if(x.type==='chip'){D[id]=v}else{D[id]=v===''?(x.blank?'':0):clamp(parseFloat(v)||0,x.min,gv(x,'max'));if(id==='lab_v'){if(num('lab_t')===1)D.lab_month_v=num('lab_v');else D.lab_lump_v=num('lab_v')}}touched();if(!quiet)drawFill()}
 function touched(){careRefresh();if(demo){demo=false;document.getElementById('demoBadge').style.display='none'}save();var m=document.getElementById('miniScore');if(m)m.innerHTML=miniHtml();var lh=document.getElementById('loanHint');if(lh)lh.innerHTML=loanHint();var ih=document.getElementById('infHint');if(ih)ih.innerHTML=infHint()}
 function miniHtml(){var R=calc();return '目前健康分數 <b style="color:'+R.col+'">'+R.score+'</b> 分　'+R.face+' '+R.level}
 function drawFill(){
@@ -522,7 +524,7 @@ function calc(){
  R.lifeGap=R.prot[0].gap;
  
  // 5 退休
- R.asm=true;
+ R.asm=has('rmon');
  if(R.asm){
  var ret0={ret:ret,dca:num('dca'),rmon:num('rmon')};
  var B=sim(ret0);
@@ -625,7 +627,7 @@ function mcEng(S,Z,runs,rmon,collect){var ok=0,fin=collect?[]:null,da=collect?[]
   if(!dead)ok++;if(collect){fin.push(dead?0:bal);da.push(dA);rbs.push(rb)}}
  return collect?{ok:ok,fin:fin,da:da,rb:rbs}:ok}
 function mcPct(a,p){var s=a.slice().sort(function(x,y){return x-y});return s[Math.min(s.length-1,Math.floor(p*s.length))]}
-function mcCompute(R){var S=mcSetup(R);if(!S||!has('ror2'))return null;var n=S.life-S.age;if(n<1)return null;
+function mcCompute(R){if(!R.asm)return null;var S=mcSetup(R);if(!S||!has('ror2'))return null;var n=S.life-S.age;if(n<1)return null;
  var Z=mcZ(n),rm=num('rmon'),E=mcEng(S,Z,MC_RUNS,rm,true),res={S:S,runs:MC_RUNS,rate:E.ok/MC_RUNS,p10:mcPct(E.fin,0.1),p50:mcPct(E.fin,0.5),p90:mcPct(E.fin,0.9),n:n};if(S.ret>S.age){var ii=[];for(var k2=0;k2<MC_RUNS;k2++)ii.push(k2);ii.sort(function(a,b){return E.rb[a]-E.rb[b]});res.sel=[0.1,0.5,0.9].map(function(q){var j=ii[Math.min(MC_RUNS-1,Math.floor(q*MC_RUNS))];return{idx:j,end:E.fin[j],dep:E.da[j]}});res.selIdx=res.sel.map(function(x){return x.idx})}
  var deadA=E.da.filter(function(x){return x<S.life}).sort(function(a,b){return a-b});res.dep={};[0.1,0.5,0.9].forEach(function(q){res.dep[q]=deadA.length?deadA[Math.min(deadA.length-1,Math.floor(q*MC_RUNS))]:null}); // 各百分位案例的用完年齡（引擎同批模擬）
  /* 要有 90% 把握，退休後每月最多可花多少（今天的物價） */
@@ -700,7 +702,7 @@ function drawReport(){
  h+=futureCard(R);
  h+=loanCard(R);
  // retirement
- if(!R.asm){h+=noAsm('🌅 退休夠不夠用')}else{
+ if(!R.asm){h+='<div class="card retirement-budget-pending"><h2>🌅 退休夠不夠用？</h2><p>退休後每月生活費未填，暫不試算。</p><button type="button" class="chip" onclick="editRetirementBudget()">填退休生活費</button></div>'}else{
  var ac=clamp(R.ach*100,0,100);
  h+='<div class="card"><h2>⏳ 投資累積（以投資年限算）</h2><div class="lead">原輸入每月投資 '+fmt(num('dca'))+' 元'+(R.iyFundMon<num('dca')?'；首年可支應約每月 '+fmt(R.iyFundMon)+' 元':'')+'、現有投資 '+fmt(R.iyLump0)+' 萬，投資 '+R.iyY+' 年（至民國 '+(rocNow()+R.iyY)+' 年），年報酬 '+fmt(eror1(),1)+'%。'+(R.iyAuto?'（未填投資年限，以到退休的年數計）':'')+'</div>'
  +'<div style="font-size:34px;font-weight:900;color:#0f766e;margin:6px 0">'+wan(R.iyTot)+'</div>'
@@ -856,8 +858,8 @@ function carePlan(R){
  var s=careSpan(),pro=has('care_onset')&&R.series&&R.series.find(function(x){return x.a===s.start}),cpi=ecpi()/100,
  entry=D.care_alloc&&D.care_alloc[s.start],alloc=entry==null?null:entry,book=(D.care_offsets||{})[s.start]||{},avail=alloc==null?0:alloc,
  stock=0,rows=[],total=0,ins=0,gov=0,services=0,used=0,short=0,first=null,missing=false,invalid=false;
- var forecast=pro?Math.max(pro.v,0):null,assetReason=forecast===null?'原計畫沒有這個年齡的資產推估。':alloc===null?'請確認發生當年可專供照護的金額；沒有請填 0。':alloc>forecast+0.000001?'指定照護金不能超過發生當年的原計畫流動資產。':'';
- if(s.reason)return Object.assign(s,{forecast:forecast,alloc:alloc,assetReason:assetReason});
+ var forecast=pro?Math.max(pro.v,0):null,assetReason=!has('rmon')?'請先填原計畫的退休生活費；不會以 0 代算。':forecast===null?'原計畫沒有這個年齡的資產推估。':alloc===null?'請確認發生當年可專供照護的金額；沒有請填 0。':alloc>forecast+0.000001?'指定照護金不能超過發生當年的原計畫流動資產。':'';
+ if(s.reason||!has('rmon'))return Object.assign(s,{reason:s.reason||assetReason,forecast:forecast,alloc:alloc,assetReason:assetReason});
  for(var i=0;i<s.y;i++){
   var a=s.start+i,qq=careEffectiveYear(book,s,a),f=Math.pow(1+cpi,a-s.age),base=i<s.by?s.b*12*f/10000:0,care=i<s.cy?s.m*12*f/10000:0,
   p=qq.p==null?0:qq.p,g=qq.g==null?0:qq.g,u=care<=0||qq.u==null?0:qq.u,e=care<=0||qq.e==null?0:qq.e;
@@ -868,7 +870,7 @@ function carePlan(R){
   var draw=assetReason?null:Math.min(net,avail), loss=assetReason?null:Math.max(net-draw,0);
   if(!assetReason){avail-=draw;used+=draw;short+=loss;if(loss>0.000001&&first===null)first=a}
   total+=gross;ins+=p;gov+=g;services+=svc;
-  rows.push({a:a,base:base,care:care,ins:p,gov:g,svc:svc,carry:carry,cashEnd:stock,net:net,begin:assetReason?null:opening,draw:draw,end:assetReason?null:avail,loss:loss,pending:qq.p==null||qq.g==null||(care>0&&(qq.u==null||(u>0&&qq.e==null)))});
+  rows.push({a:a,base:base,care:care,regular:a>=Math.max(num('ret'),s.age)&&a<Math.max(num('life'),Math.max(num('ret'),s.age)+1)?num('rmon')*12*f/10000:null,ins:p,gov:g,svc:svc,carry:carry,cashEnd:stock,net:net,begin:assetReason?null:opening,draw:draw,end:assetReason?null:avail,loss:loss,pending:qq.p==null||qq.g==null||(care>0&&(qq.u==null||(u>0&&qq.e==null)))});
  }
  var gap=rows.reduce(function(sum,r){return sum+r.net},0);
  return Object.assign(s,{forecast:forecast,alloc:alloc,assetReason:assetReason,rows:rows,cpi:cpi,total:total,ins:ins,gov:gov,services:services,gap:gap,used:used,short:short,first:first,missing:missing,invalid:invalid,avail:avail});
@@ -888,8 +890,8 @@ function severeCare(R){
  var p=R.care||carePlan(R),h='<section class="severe-care" style="margin:14px 0;padding:13px;border:2px solid #2563eb;border-radius:14px;background:#f8fafc;color:#1e293b"><b style="font-size:20px">重度照護壓力試算</b><div>單一情境試算，不判定給付資格。</div>';
  if(p.reason)return h+'<p style="color:#92400e;font-weight:800">'+p.reason+' 尚未評估照護缺口。</p></section>';
  if(!p.y&&p.livingPending)return h+'<p style="color:#92400e">每月新增照護費為 0，未填的生活費尚未評估。</p></section>';
- h+='<p><b>'+p.start+' 歲開始</b>。'+(p.override?'自訂':'情境')+'照護費 '+fmt(p.m)+' 元／月'+(p.m>0?' × '+p.cy+' 年':'')+(p.livingPending?'；未填生活費不納入':p.b>0?'；另加生活費 '+fmt(p.b)+' 元／月 × '+p.by+' 年':'；無額外生活費')+'。</p>';
- h+='<p><b>原計畫 '+p.start+' 歲年初流動資產：</b>'+(p.forecast===null?'無推估':careWan(p.forecast))+'。<br><b>指定可供照護：</b>'+(p.alloc===null?'未填':careWan(p.alloc))+'。兩者分開試算，不能據此判斷退休金也夠用。</p>';
+ h+='<p><b>'+p.start+' 歲開始</b>。'+(p.override?'自訂':'情境')+'照護費 '+fmt(p.m)+' 元／月'+(p.m>0?' × '+p.cy+' 年':'')+(p.livingPending?'；未填額外生活費不納入':p.b>0?'；另加生活費 '+fmt(p.b)+' 元／月 × '+p.by+' 年':'；無額外生活費')+'。</p>';
+ h+='<p><b>原計畫 '+p.start+' 歲年初流動資產：</b>'+(p.forecast===null?'無推估':careWan(p.forecast))+'。<br><b>指定可供照護：</b>'+(p.alloc===null?'未填':careWan(p.alloc))+'。</p><p class="care-ordinary-budget">原計畫退休生活費 '+fmt(num('rmon'),2)+' 元／月（今天價格），到照護後仍由原計畫計算，不扣照護池。兩者分開試算，未驗證同一筆資產是否都夠用。</p>';
  if(p.invalid)return h+'<p style="color:#92400e">請檢查合格服務費：只能填當年照護費中尚未折抵的部分。修正前不列缺口。</p></section>';
  if(p.assetReason)h+='<p style="color:#92400e">'+p.assetReason+' 暫不列首個短缺年齡與自備缺口。</p>';
  else h+='<p><b>'+(p.livingPending||p.missing?'初估：':'')+'共動用 '+careWan(p.used)+'；'+(p.first===null?'未出現不足':'首個不足 '+p.first+' 歲，期間累計未支應 '+careGapWan(p.short))+'。</b> 期末尚餘指定照護資產 '+careWan(p.avail)+'，不假設額外投資收益、薪資或追加存款。</p>';
@@ -902,7 +904,7 @@ function careLedger(R){
  var h='';
  p.rows.forEach(function(r,i){
   if(i%5===0)h+='<div class="card care-year-ledger" style="border-left:5px solid #3b82f6"><h2 style="font-size:17px">重度照護逐年明細（'+r.a+' 至 '+p.rows[Math.min(i+4,p.rows.length-1)].a+' 歲）</h2>';
-  h+='<div class="care-year-row" style="padding:6px 8px;margin:4px 0;border:1px solid #e2e8f0;border-radius:7px;color:#334155;font-size:13px;line-height:1.4"><b>'+r.a+' 歲'+(r.pending?'（有待確認給付）':'')+'</b>　生活 '+(p.livingPending?'未計':careWan(r.base))+'｜照護 '+careWan(r.care)+'<br>保險 '+careWan(r.ins)+'｜政府現金 '+careWan(r.gov)+'｜抵服務 '+careWan(r.svc)+(r.carry>0?'｜前期給付留存 '+careWan(r.carry):'')+'<br>扣給付後需自備 '+careGapWan(r.net)+(r.draw===null?'':'｜照護池 '+careWan(r.begin)+' → '+careWan(r.end)+'｜未支應 '+careGapWan(r.loss))+'</div>';
+  h+='<div class="care-year-row" style="padding:6px 8px;margin:4px 0;border:1px solid #e2e8f0;border-radius:7px;color:#334155;font-size:13px;line-height:1.4"><b>'+r.a+' 歲'+(r.pending?'（有待確認給付）':'')+'</b>　額外生活 '+(p.livingPending?'未計':careWan(r.base))+'｜照護 '+careWan(r.care)+(r.regular===null?'':'<br>原計畫退休生活 '+careWan(r.regular)+'（參考，不扣照護池）')+'<br>保險 '+careWan(r.ins)+'｜政府現金 '+careWan(r.gov)+'｜抵服務 '+careWan(r.svc)+(r.carry>0?'｜前期給付留存 '+careWan(r.carry):'')+'<br>扣給付後需自備 '+careGapWan(r.net)+(r.draw===null?'':'｜照護池 '+careWan(r.begin)+' → '+careWan(r.end)+'｜未支應 '+careGapWan(r.loss))+'</div>';
   if(i%5===4||i===p.rows.length-1)h+='</div>';
  });
  return h;
